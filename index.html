@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Katalog Terapis NHS Spa</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: white; user-select: none; }
+        .custom-scrollbar::-webkit-scrollbar { width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #475569; border-radius: 10px; }
+
+        .glossy-ball {
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-weight: 900; color: white; box-shadow: inset -3px -3px 6px rgba(0,0,0,0.4), 0 5px 10px rgba(0,0,0,0.5);
+            transition: transform 0.2s, box-shadow 0.2s, filter 0.2s, opacity 0.2s; border: 2px solid rgba(255,255,255,0.2);
+            font-size: 2.2rem; 
+        }
+        
+        .clickable-ball:hover { transform: scale(1.1); box-shadow: 0 10px 20px rgba(0,0,0,0.6); cursor: pointer; }
+        
+        /* BOLA MERAH SEKARANG BISA DIKLIK */
+        .disabled-ball { opacity: 0.7; filter: grayscale(40%); cursor: pointer; }
+        .disabled-ball:hover { transform: scale(1.1); filter: grayscale(0%); opacity: 1; box-shadow: 0 10px 20px rgba(220,38,38,0.5); }
+
+        /* WARNA BOLA */
+        .bg-glossy-green { background: radial-gradient(circle at 30% 30%, #4ade80, #166534); }
+        .bg-glossy-purple { background: radial-gradient(circle at 30% 30%, #c084fc, #6b21a8); }
+        .bg-glossy-red { background: radial-gradient(circle at 30% 30%, #fca5a5, #991b1b); }
+        
+        /* Efek saat bola dipilih untuk dibandingkan */
+        .selected-compare { border: 4px solid #eab308; transform: scale(1.1); box-shadow: 0 0 20px rgba(234, 179, 8, 0.8); }
+
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+        .modal-animate { animation: fadeIn 0.3s ease-out forwards; }
+    </style>
+</head>
+<body class="overflow-hidden flex flex-col h-screen">
+
+    <header class="p-6 text-center border-b border-slate-800 bg-slate-900 shadow-lg relative shrink-0 z-20">
+        <h1 class="text-4xl font-black text-white tracking-widest uppercase">Pilih Terapis Anda</h1>
+        <p id="header-subtitle" class="text-slate-400 mt-2 text-lg">Silakan klik nomor bola <span class="text-green-400 font-bold">HIJAU</span> untuk melihat profil dan foto.</p>
+        
+        <div class="absolute top-8 right-8">
+            <button id="btn-compare" onclick="toggleCompareMode()" class="px-6 py-3 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-full shadow-lg transition border border-slate-500">
+                ⚖️ BANDINGKAN 2 TERAPIS
+            </button>
+        </div>
+        
+        <!-- Indikator Live Sync -->
+        <div class="absolute top-4 left-6 flex items-center gap-2">
+            <span class="relative flex h-3 w-3">
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+              <span class="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+            </span>
+            <span class="text-xs font-bold text-slate-500 tracking-wider">LIVE SYNC</span>
+        </div>
+    </header>
+
+    <!-- CONTAINER UTAMA -->
+    <main class="flex-1 overflow-y-auto custom-scrollbar w-full relative" id="katalog-container">
+        <div class="w-full text-center text-slate-500 font-bold text-xl italic mt-32 animate-pulse">Menghubungkan ke Kasir...</div>
+    </main>
+
+    <!-- ================= MODAL SINGLE ================= -->
+    <div id="photo-modal" class="fixed inset-0 bg-black/95 z-50 hidden flex-col items-center justify-center">
+        <button onclick="closeSingleModal()" class="absolute top-6 right-8 text-white font-black text-4xl hover:text-red-500 transition z-50">✕</button>
+        <div class="modal-animate relative w-full max-w-4xl h-[80vh] flex items-center justify-center bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-700">
+            <img id="modal-image" src="" class="max-w-full max-h-full object-contain">
+            <div id="modal-title" class="absolute top-4 left-4 bg-black/70 px-4 py-2 rounded-lg text-2xl font-black border border-slate-600 flex items-center gap-3">--</div>
+            <button onclick="prevPhoto()" class="absolute left-4 bg-black/60 hover:bg-white hover:text-black text-white p-4 rounded-full font-black text-2xl transition">❮</button>
+            <button onclick="nextPhoto()" class="absolute right-4 bg-black/60 hover:bg-white hover:text-black text-white p-4 rounded-full font-black text-2xl transition">❯</button>
+            <div id="photo-counter" class="absolute bottom-4 bg-black/70 px-4 py-2 rounded-full text-lg font-bold">1/1</div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL COMPARE ================= -->
+    <div id="compare-modal" class="fixed inset-0 bg-black/95 z-50 hidden flex-col items-center justify-center p-4">
+        <button onclick="closeCompareModal()" class="absolute top-6 right-8 text-white font-black text-4xl hover:text-red-500 transition z-50">✕</button>
+        <div class="modal-animate flex w-full max-w-7xl h-[85vh] gap-4">
+            <!-- KIRI -->
+            <div class="flex-1 relative bg-slate-900 rounded-2xl overflow-hidden border border-slate-600 flex items-center justify-center">
+                <img id="comp-img-left" src="" class="max-w-full max-h-full object-contain">
+                <div id="comp-title-left" class="absolute top-4 left-4 bg-black/80 px-4 py-2 rounded-lg text-2xl font-black text-green-400 border border-green-500/50 flex items-center gap-2">--</div>
+                <button onclick="compPrev(1)" class="absolute left-2 bg-black/60 hover:bg-white hover:text-black p-3 rounded-full text-white text-xl transition">❮</button>
+                <button onclick="compNext(1)" class="absolute right-2 bg-black/60 hover:bg-white hover:text-black p-3 rounded-full text-white text-xl transition">❯</button>
+                <div id="comp-count-left" class="absolute bottom-4 bg-black/70 px-4 py-2 rounded-full text-sm font-bold text-white">1/1</div>
+            </div>
+            <!-- VS -->
+            <div class="flex flex-col justify-center items-center -mx-6 z-10">
+                <div class="bg-yellow-500 text-black font-black text-2xl p-4 rounded-full border-4 border-slate-900 shadow-xl">VS</div>
+            </div>
+            <!-- KANAN -->
+            <div class="flex-1 relative bg-slate-900 rounded-2xl overflow-hidden border border-slate-600 flex items-center justify-center">
+                <img id="comp-img-right" src="" class="max-w-full max-h-full object-contain">
+                <div id="comp-title-right" class="absolute top-4 right-4 bg-black/80 px-4 py-2 rounded-lg text-2xl font-black text-purple-400 border border-purple-500/50 flex items-center gap-2">--</div>
+                <button onclick="compPrev(2)" class="absolute left-2 bg-black/60 hover:bg-white hover:text-black p-3 rounded-full text-white text-xl transition">❮</button>
+                <button onclick="compNext(2)" class="absolute right-2 bg-black/60 hover:bg-white hover:text-black p-3 rounded-full text-white text-xl transition">❯</button>
+                <div id="comp-count-right" class="absolute bottom-4 bg-black/70 px-4 py-2 rounded-full text-sm font-bold text-white">1/1</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = "https://script.google.com/macros/s/AKfycbxxNqgzD_lGIpnszx3X_PiasgN4hilocSpqRhaYY3h0wP6rPIt4qfNe4QwRbfl3al5GiA/exec";
+        
+        let currentTherapists = [];
+        // ==========================================
+        // DATABASE JUMLAH FOTO TERAPIS (DEFAULT: 5)
+        // ==========================================
+        const photoDatabase = { 
+            "2": 5, "3": 5, "6": 5, "7": 5, "8": 5, "9": 5, 
+            "15": 5, "20": 5, "21": 5, "22": 5, "23": 5, "24": 5, "25": 5, 
+            "30": 5, "33": 5, "35": 5, "37": 5, "39": 5, 
+            "50": 5, "78": 5, "80": 5, "83": 5, "88": 5, 
+            "90": 5, "92": 5, "95": 5, "96": 5, "98": 5, "99": 5, 
+            "109": 5, "212": 5, "222": 5, "234": 5 
+        };
+
+        let activeId = null, currentIdx = 1, maxPhotos = 1;
+        let isCompareMode = false, compareSelection = [];
+        let cLeftId = null, cRightId = null, cLeftIdx = 1, cRightIdx = 1, maxLeft = 1, maxRight = 1;
+
+        // ==========================================
+        // AUTO SYNC DARI GOOGLE SHEETS
+        // ==========================================
+        async function fetchLiveStatus() {
+            try {
+                const res = await fetch(API_URL + "?laporan=live_status");
+                const data = await res.json();
+                if(data && data.length > 0) {
+                    currentTherapists = data;
+                    renderKatalog();
+                }
+            } catch(e) { console.log("Menunggu koneksi..."); }
+        }
+        
+        fetchLiveStatus();
+        setInterval(fetchLiveStatus, 4000);
+
+        // ==========================================
+        // RENDER UI UTAMA
+        // ==========================================
+        function renderKatalog() {
+            const container = document.getElementById('katalog-container');
+            
+            // Pecah data menjadi 3 kategori
+            const readyList = currentTherapists.filter(t => t.status === 'ready');
+            const reservasiList = currentTherapists.filter(t => t.status === 'reservasi');
+            const offList = currentTherapists.filter(t => t.status === 'off');
+
+            // Fungsi pembantu untuk membuat HTML Bola
+            const createBallHTML = (list) => list.map(t => {
+                let colorClass = '';
+                let hoverClass = 'clickable-ball';
+                let badge = '';
+
+                if(t.status === 'ready') { 
+                    colorClass = 'bg-glossy-green'; 
+                } else if(t.status === 'reservasi') { 
+                    colorClass = 'bg-glossy-purple'; 
+                    badge = `<div class="absolute -bottom-3 bg-purple-600 text-white text-[11px] font-black px-3 py-1 rounded-full border-2 border-purple-300 shadow-lg z-10">DIPESAN</div>`; 
+                } else if(t.status === 'off') { 
+                    colorClass = 'bg-glossy-red'; 
+                    hoverClass = 'disabled-ball'; // Sekarang kelas ini bisa diklik dan dihover
+                    badge = `<div class="absolute -bottom-3 bg-red-800 text-white text-[11px] font-black px-3 py-1 rounded-full border-2 border-red-400 shadow-lg z-10">⛔ OFF</div>`; 
+                }
+                
+                const isSelected = compareSelection.includes(t.id) ? 'selected-compare' : '';
+                
+                // KUNCI DIBUKA: Semua bola sekarang memanggil handleBallClick
+                const clickAction = `onclick="handleBallClick('${t.id}')"`;
+
+                return `
+                <div class="relative flex flex-col items-center mb-6">
+                    <div ${clickAction} class="w-24 h-24 sm:w-[110px] sm:h-[110px] glossy-ball ${colorClass} ${hoverClass} ${isSelected}">
+                        ${t.id}
+                    </div>
+                    ${badge}
+                </div>`;
+            }).join('');
+
+            let html = '<div class="p-8 max-w-7xl mx-auto w-full flex flex-col gap-10">';
+
+            if (readyList.length > 0) {
+                html += `
+                <div class="flex flex-col">
+                    <div class="mb-6 border-b-2 border-slate-700 pb-2 flex items-center gap-3">
+                        <span class="text-3xl">🟢</span>
+                        <h2 class="text-green-400 font-black tracking-widest text-2xl uppercase">Terapis Ready</h2>
+                    </div>
+                    <div class="flex flex-wrap justify-center sm:justify-start gap-6 sm:gap-10">
+                        ${createBallHTML(readyList)}
+                    </div>
+                </div>`;
+            }
+
+            if (reservasiList.length > 0) {
+                html += `
+                <div class="flex flex-col">
+                    <div class="mb-6 border-b-2 border-slate-700 pb-2 pt-4 flex items-center gap-3">
+                        <span class="text-3xl">🟣</span>
+                        <h2 class="text-purple-400 font-black tracking-widest text-2xl uppercase">Sedang Dipesan</h2>
+                    </div>
+                    <div class="flex flex-wrap justify-center sm:justify-start gap-6 sm:gap-10">
+                        ${createBallHTML(reservasiList)}
+                    </div>
+                </div>`;
+            }
+
+            if (offList.length > 0) {
+                html += `
+                <div class="flex flex-col opacity-80">
+                    <div class="mb-6 border-b-2 border-slate-700 pb-2 pt-4 flex items-center gap-3">
+                        <span class="text-3xl">⛔</span>
+                        <h2 class="text-red-500 font-black tracking-widest text-2xl uppercase">Off / Libur</h2>
+                    </div>
+                    <div class="flex flex-wrap justify-center sm:justify-start gap-6 sm:gap-10 opacity-70">
+                        ${createBallHTML(offList)}
+                    </div>
+                </div>`;
+            }
+
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        // ==========================================
+        // LOGIKA KLIK BOLA & MODAL
+        // ==========================================
+        function handleBallClick(id) {
+            if (!isCompareMode) {
+                openSingleModal(id);
+            } else {
+                if (compareSelection.includes(id)) {
+                    compareSelection = compareSelection.filter(x => x !== id);
+                } else {
+                    if (compareSelection.length < 2) compareSelection.push(id);
+                }
+                renderKatalog();
+                if (compareSelection.length === 2) {
+                    setTimeout(() => openCompareModal(compareSelection[0], compareSelection[1]), 300);
+                }
+            }
+        }
+
+        function toggleCompareMode() {
+            isCompareMode = !isCompareMode;
+            compareSelection = [];
+            const btn = document.getElementById('btn-compare');
+            const sub = document.getElementById('header-subtitle');
+            
+            if (isCompareMode) {
+                btn.className = "px-6 py-3 bg-yellow-500 text-black font-black rounded-full shadow-lg border-2 border-white animate-pulse";
+                btn.innerText = "BATALKAN BANDINGKAN ✕";
+                sub.innerHTML = "<span class='text-yellow-400 font-bold'>MODE BANDINGKAN AKTIF: Klik 2 nomor bola terapis yang ingin Anda bandingkan.</span>";
+            } else {
+                btn.className = "px-6 py-3 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-full shadow-lg transition border border-slate-500";
+                btn.innerText = "⚖️ BANDINGKAN 2 TERAPIS";
+                sub.innerHTML = "Silakan klik nomor bola untuk melihat profil dan foto.";
+            }
+            renderKatalog();
+        }
+
+        // Fungsi Bantuan untuk Label Status di Layar Foto
+        function getStatusBadgeHTML(id) {
+            const therapist = currentTherapists.find(t => t.id === id);
+            if (therapist && therapist.status === 'off') {
+                return `<span class="bg-red-600 text-white text-[14px] px-3 py-1 rounded-full shadow-lg border border-red-400">⛔ LIBUR</span>`;
+            } else if (therapist && therapist.status === 'reservasi') {
+                return `<span class="bg-purple-600 text-white text-[14px] px-3 py-1 rounded-full shadow-lg border border-purple-400">DIPESAN</span>`;
+            }
+            return '';
+        }
+
+        function openSingleModal(id) {
+            activeId = id; currentIdx = 1; maxPhotos = photoDatabase[id] || 1;
+            
+            // Pasang badge status di sebelah nama terapis
+            const badge = getStatusBadgeHTML(id);
+            document.getElementById('modal-title').innerHTML = `TERAPIS #${id} ${badge}`;
+            
+            document.getElementById('photo-modal').classList.remove('hidden'); document.getElementById('photo-modal').classList.add('flex');
+            updateSingleImage();
+        }
+        
+        function closeSingleModal() {
+            document.getElementById('photo-modal').classList.add('hidden'); document.getElementById('photo-modal').classList.remove('flex'); activeId = null;
+        }
+        
+        function prevPhoto() { if (maxPhotos <= 1) return; currentIdx = currentIdx > 1 ? currentIdx - 1 : maxPhotos; updateSingleImage(); }
+        function nextPhoto() { if (maxPhotos <= 1) return; currentIdx = currentIdx < maxPhotos ? currentIdx + 1 : 1; updateSingleImage(); }
+        function updateSingleImage() {
+            document.getElementById('modal-image').src = `foto/${activeId}_${currentIdx}.jpg`;
+            document.getElementById('photo-counter').innerText = `${currentIdx} / ${maxPhotos}`;
+        }
+
+        function openCompareModal(id1, id2) {
+            cLeftId = id1; cRightId = id2; cLeftIdx = 1; cRightIdx = 1;
+            maxLeft = photoDatabase[id1] || 1; maxRight = photoDatabase[id2] || 1;
+
+            document.getElementById('comp-title-left').innerHTML = `TERAPIS #${id1} ${getStatusBadgeHTML(id1)}`;
+            document.getElementById('comp-title-right').innerHTML = `TERAPIS #${id2} ${getStatusBadgeHTML(id2)}`;
+            
+            document.getElementById('compare-modal').classList.remove('hidden'); document.getElementById('compare-modal').classList.add('flex');
+            updateCompareImages();
+        }
+        
+        function closeCompareModal() {
+            document.getElementById('compare-modal').classList.add('hidden'); document.getElementById('compare-modal').classList.remove('flex');
+            toggleCompareMode();
+        }
+        
+        function compPrev(side) {
+            if(side === 1 && maxLeft > 1) { cLeftIdx = cLeftIdx > 1 ? cLeftIdx - 1 : maxLeft; }
+            if(side === 2 && maxRight > 1) { cRightIdx = cRightIdx > 1 ? cRightIdx - 1 : maxRight; }
+            updateCompareImages();
+        }
+        
+        function compNext(side) {
+            if(side === 1 && maxLeft > 1) { cLeftIdx = cLeftIdx < maxLeft ? cLeftIdx + 1 : 1; }
+            if(side === 2 && maxRight > 1) { cRightIdx = cRightIdx < maxRight ? cRightIdx + 1 : 1; }
+            updateCompareImages();
+        }
+        
+        function updateCompareImages() {
+            document.getElementById('comp-img-left').src = `foto/${cLeftId}_${cLeftIdx}.jpg`;
+            document.getElementById('comp-count-left').innerText = `${cLeftIdx} / ${maxLeft}`;
+            document.getElementById('comp-img-right').src = `foto/${cRightId}_${cRightIdx}.jpg`;
+            document.getElementById('comp-count-right').innerText = `${cRightIdx} / ${maxRight}`;
+        }
+    </script>
+</body>
+</html>
